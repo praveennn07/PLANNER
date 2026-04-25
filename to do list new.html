@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Planner PRO MAX</title>
+
+<style>
+body{margin:0;font-family:Segoe UI;background:#0f172a;color:white}
+.container{max-width:1400px;margin:auto;padding:20px}
+h1{text-align:center}
+
+.search-box{width:100%;padding:10px;margin:10px 0;border-radius:8px;border:none}
+
+.stats{display:flex;gap:20px;justify-content:center;margin:10px 0}
+.stat{background:#1e293b;padding:10px 20px;border-radius:10px}
+
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+
+.day{
+background:#1e293b;
+min-height:160px;
+padding:6px;
+border-radius:8px;
+cursor:pointer;
+}
+
+.day:hover{background:#334155}
+
+.date{font-weight:bold;font-size:14px}
+.fulldate{font-size:10px;color:#64748b}
+
+.task{
+font-size:11px;
+padding:3px;
+margin:3px 0;
+border-radius:4px;
+display:flex;
+justify-content:space-between;
+align-items:center;
+}
+
+.study{background:#3b82f6}
+.health{background:#10b981}
+.personal{background:#a855f7}
+.other{background:#f59e0b}
+
+.high{border-left:4px solid red}
+.medium{border-left:4px solid yellow}
+.low{border-left:4px solid green}
+
+.completed{
+text-decoration:line-through;
+opacity:0.6;
+}
+
+.popup{
+position:fixed;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:#1e293b;
+padding:20px;
+border-radius:10px;
+display:none;
+}
+
+.overlay{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:rgba(0,0,0,0.6);
+display:none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>🚀 Ultimate Planner PRO MAX</h1>
+
+<div class="stats">
+<div class="stat">Total: <span id="total">0</span></div>
+<div class="stat">Completed: <span id="done">0</span></div>
+</div>
+
+<input class="search-box" id="search" placeholder="Search tasks...">
+<div id="calendar"></div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closePopup()"></div>
+
+<div class="popup" id="popup">
+<input type="text" id="taskText" placeholder="Task"><br><br>
+
+<select id="category">
+<option value="study">Study</option>
+<option value="health">Health</option>
+<option value="personal">Personal</option>
+<option value="other">Other</option>
+</select><br><br>
+
+<select id="priority">
+<option value="high">High Priority</option>
+<option value="medium">Medium</option>
+<option value="low">Low</option>
+</select><br><br>
+
+<button onclick="saveTask()">Save</button>
+</div>
+
+<script>
+
+let tasks = JSON.parse(localStorage.getItem("planner2026")) || {};
+let selectedDate="";
+let searchQuery="";
+
+const CATS=['study','health','personal','other'];
+
+function format(d){return d.toISOString().split('T')[0]}
+function save(){localStorage.setItem("planner2026",JSON.stringify(tasks));}
+
+function ensureDate(date){
+ if(!tasks[date]) tasks[date]={};
+ CATS.forEach(c=>{
+  if(!Array.isArray(tasks[date][c])) tasks[date][c]=[];
+ });
+}
+
+function openPopup(date){
+ selectedDate=date;
+ overlay.style.display='block';
+ popup.style.display='block';
+}
+
+function closePopup(){
+ overlay.style.display='none';
+ popup.style.display='none';
+}
+
+function saveTask(){
+ let text=taskText.value.trim();
+ let cat=category.value;
+ let pr=priority.value;
+ if(!text) return;
+
+ ensureDate(selectedDate);
+
+ tasks[selectedDate][cat].push({
+  id:Date.now(),
+  text,
+  priority:pr,
+  completed:false
+ });
+
+ taskText.value="";
+ save();
+ render();
+ closePopup();
+}
+
+function complete(date,cat,id){
+ ensureDate(date);
+
+ let t = tasks[date][cat].find(x=>x.id===id);
+ if(t){
+  t.completed = !t.completed;
+ }
+
+ save();
+ render();
+}
+
+function fail(date,cat,id){
+ ensureDate(date);
+
+ let t = tasks[date][cat].find(x=>x.id===id);
+ tasks[date][cat]=tasks[date][cat].filter(x=>x.id!==id);
+
+ let n=new Date(date);
+ n.setDate(n.getDate()+1);
+ let k=format(n);
+
+ ensureDate(k);
+ if(t){
+  tasks[k][cat].push({
+   id:Date.now(),
+   text:t.text,
+   priority:t.priority,
+   completed:false
+  });
+ }
+
+ save();
+ render();
+}
+
+function updateStats(){
+ let total=0;
+ let done=0;
+
+ Object.values(tasks).forEach(day=>{
+  CATS.forEach(c=>{
+   day[c].forEach(t=>{
+    total++;
+    if(t.completed) done++;
+   });
+  });
+ });
+
+ document.getElementById("total").textContent=total;
+ document.getElementById("done").textContent=done;
+}
+
+function render(){
+ let cal=document.getElementById("calendar");
+ cal.innerHTML="";
+ updateStats();
+
+ let today=new Date();
+ let startYear=today.getFullYear();
+ let startMonth=today.getMonth();
+
+ let endYear=2027;
+ let endMonth=7; // Aug
+
+ for(let y=startYear;y<=endYear;y++){
+
+  let mStart=(y===startYear)?startMonth:0;
+  let mEnd=(y===endYear)?endMonth:11;
+
+  for(let m=mStart;m<=mEnd;m++){
+
+    let title=document.createElement("h2");
+    title.textContent=new Date(y,m).toLocaleString('en-US',{month:'long',year:'numeric'});
+    cal.appendChild(title);
+
+    let grid=document.createElement("div");
+    grid.className="grid";
+
+    let first=new Date(y,m,1).getDay();
+    let days=new Date(y,m+1,0).getDate();
+
+    for(let i=0;i<first;i++) grid.appendChild(document.createElement("div"));
+
+    for(let d=1;d<=days;d++){
+      let dateObj=new Date(y,m,d);
+      let key=format(dateObj);
+      ensureDate(key);
+
+      let day=document.createElement("div");
+      day.className="day";
+      day.onclick=()=>openPopup(key);
+
+      day.innerHTML=`
+        <div class="date">${d}</div>
+        <div class="fulldate">${dateObj.toDateString()}</div>
+      `;
+
+      CATS.forEach(cat=>{
+        tasks[key][cat].forEach((t,i)=>{
+
+          if(searchQuery && !t.text.toLowerCase().includes(searchQuery)) return;
+
+          let el=document.createElement("div");
+
+          let classes=`task ${cat} ${t.priority}`;
+          if(t.completed) classes += " completed";
+
+          el.className=classes;
+
+          el.innerHTML=`
+            ${i+1}. ${t.text}
+            <span>
+              <button onclick="event.stopPropagation();complete('${key}','${cat}',${t.id})">✔</button>
+              <button onclick="event.stopPropagation();fail('${key}','${cat}',${t.id})">✖</button>
+            </span>
+          `;
+
+          day.appendChild(el);
+        });
+      });
+
+      grid.appendChild(day);
+    }
+
+    cal.appendChild(grid);
+  }
+ }
+}
+
+document.getElementById("search").addEventListener("input",e=>{
+ searchQuery=e.target.value.toLowerCase();
+ render();
+});
+
+render();
+
+</script>
+
+</body>
+</html>
